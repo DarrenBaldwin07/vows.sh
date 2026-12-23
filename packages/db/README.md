@@ -5,7 +5,7 @@ Server-only Postgres/Drizzle package. `getDb()` lazily creates a shared pool;
 environment variables taking priority.
 
 Singular SQL tables: `Organization`, `Customer`, `CustomerAccess`,
-`CustomerShareLink`, `Request`, `RequestEvent`, `Integration`,
+`CustomerShareLink`, `Request`, `RequestEvent`, `RequestComment`, `Integration`,
 `RequestSlackThread`, and `NotificationDelivery`.
 
 A local Organization maps one-to-one to a Clerk Organization. Clerk owns team

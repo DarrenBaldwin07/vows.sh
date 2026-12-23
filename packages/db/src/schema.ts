@@ -147,6 +147,22 @@ export const requestEvent = pgTable(
 	},
 	(t) => [index().on(t.requestId, t.createdAt)]
 );
+export const requestComment = pgTable(
+	'RequestComment',
+	{
+		id: id(),
+		requestId: text('requestId')
+			.notNull()
+			.references(() => request.id, { onDelete: 'cascade' }),
+		authorId: text('authorId').notNull(),
+		// Kept from when the comment was written, so reads never depend on Clerk.
+		authorName: text('authorName').notNull(),
+		source: text('source', { enum: ['team', 'customer'] }).notNull(),
+		body: text('body').notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [index().on(t.requestId, t.createdAt)]
+);
 export const integration = pgTable(
 	'Integration',
 	{

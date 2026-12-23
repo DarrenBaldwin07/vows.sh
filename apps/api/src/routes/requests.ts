@@ -14,8 +14,9 @@ import {
 	requestLinearIssue,
 	notificationDelivery,
 } from '@repo/db';
-import { identity, type Env } from '../context.js';
+import { getCustomer, identity, type Env } from '../context.js';
 import { statusInput } from '../validation.js';
+import { addComment, listComments } from '../services/comments.js';
 import { findRequest, saveRequest } from '../services/requests.js';
 
 export const requestsRoutes = new Hono<Env>();
@@ -151,4 +152,17 @@ requestsRoutes.get('/manage/requests/:id/events', async (c) => {
 	return c.json(
 		await eventHistory(c.get('db'), row.id, false, c.req.query('cursor'))
 	);
+});
+
+requestsRoutes.get('/manage/requests/:id/comments', async (c) => {
+	const row = await findRequest(c, c.req.param('id'));
+	return c.json(await listComments(c.get('db'), row.id));
+});
+requestsRoutes.post('/manage/requests/:id/comments', async (c) => {
+	const row = await findRequest(c, c.req.param('id'));
+	if ((await getCustomer(c, row.customerId)).archivedAt)
+		throw new HTTPException(400, {
+			message: 'Restore this customer before commenting on requests.',
+		});
+	return c.json(await addComment(c, row, 'team', 'Team member'), 201);
 });

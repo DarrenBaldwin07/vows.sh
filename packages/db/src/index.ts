@@ -16,6 +16,7 @@ export {
 	ne,
 	or,
 	lte,
+	getTableColumns,
 } from 'drizzle-orm';
 export type Database = ReturnType<typeof getDb>;
 

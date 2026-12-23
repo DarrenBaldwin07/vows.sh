@@ -34,6 +34,7 @@ import {
 	CustomerImage,
 	CustomerImageUpload,
 } from '@/components/customer-image';
+import { CommentCount } from '@/components/request-comments';
 import { RequestEditor } from '@/components/request-editor';
 
 export default function CustomerPage({
@@ -268,6 +269,7 @@ function CustomerContent({
 													<strong title={r.title}>{r.title}</strong>
 													{r.description && <span>{r.description}</span>}
 												</button>
+												<CommentCount count={r.commentCount ?? 0} />
 												<time
 													dateTime={r.updatedAt}
 													title={`Updated ${dateLabel(r.updatedAt)}`}>

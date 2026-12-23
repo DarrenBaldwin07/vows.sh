@@ -1,7 +1,7 @@
 'use client';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Check, Circle, Clock3, Pencil, Plus } from 'lucide-react';
-import { api, statusLabels, type Status } from '@/lib/api';
+import { api, dateTimeLabel, statusLabels, type Status } from '@/lib/api';
 import { Message } from './ui';
 
 type Event = {
@@ -134,13 +134,7 @@ export function RequestTimeline({
 									<time
 										dateTime={event.createdAt}
 										title={new Date(event.createdAt).toLocaleString()}>
-										{new Date(event.createdAt).toLocaleString(undefined, {
-											month: 'short',
-											day: 'numeric',
-											year: 'numeric',
-											hour: 'numeric',
-											minute: '2-digit',
-										})}
+										{dateTimeLabel(event.createdAt)}
 									</time>
 								</div>
 								{event.changes && (

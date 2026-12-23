@@ -1,6 +1,15 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { and, eq, desc, sql, customer, request } from '@repo/db';
+import {
+	and,
+	eq,
+	desc,
+	sql,
+	getTableColumns,
+	customer,
+	request,
+	requestComment,
+} from '@repo/db';
 import { getCustomer, type Env } from '../context.js';
 import { customerInput } from '../validation.js';
 
@@ -44,7 +53,12 @@ customersRoutes.get('/manage/customers/:id', async (c) => {
 	const owner = await getCustomer(c, c.req.param('id'));
 	const rows = await c
 		.get('db')
-		.select()
+		.select({
+			...getTableColumns(request),
+			commentCount: c
+				.get('db')
+				.$count(requestComment, eq(requestComment.requestId, request.id)),
+		})
 		.from(request)
 		.where(eq(request.customerId, owner.id))
 		.orderBy(desc(request.updatedAt));

@@ -12,6 +12,7 @@ export type Env = {
 	Bindings: {
 		identity?: Identity;
 		eventSource?: 'team' | 'agent';
+		displayName?: () => Promise<string | null>;
 		members?: () => Promise<Member[]>;
 		portalAssignees?: (
 			organizationId: string,
