@@ -36,6 +36,9 @@ The SDK v2 handler supports MCP 2026-07-28 and the stateless 2025-era HTTP hands
 | `create_request` / `update_request`   | Create or partially edit requests                                                 |
 | `set_request_status`                  | Change status                                                                     |
 | `assign_request`                      | Assign a member or use `null` to unassign                                         |
+| `list_comments`                       | A request's comments, oldest first                                                |
+| `add_comment`                         | Comment on a request; the customer sees it immediately                            |
+| `edit_comment`                        | Edit a team comment written by the connection's owner                             |
 
 All tool definitions are discoverable with either scope; writes enforce read/write permission at execution. Lists return `items` and `nextOffset`; pass the latter as the next `offset`, until it is `null`. Stored customer images are omitted from agent results.
 
@@ -47,6 +50,11 @@ Resize/compress larger files before encoding them. A local file path or remote U
 is not accepted. Pass `imageData: null` to remove the image. This changes the
 customer's profile image shown in Vows and its portal, rather than adding an attachment.
 The response includes the updated customer/version but omits the image bytes.
+
+Comments are posted under the name of the user who owns the connection and labeled
+**Team** in the customer portal. `edit_comment` accepts only that user's own team
+comments (`canEdit` in `list_comments`), never a customer's, and needs the
+`updatedAt` of the comment rather than the request. Comments can't be deleted.
 
 Every write requires `idempotencyKey`, a caller-generated string of 1–128 characters. Use a new key for each intended change and reuse the exact same arguments/key when retrying. Successful writes and their receipts commit in one transaction. Reusing a key with different arguments returns 409. Receipts are scoped to the connection and are retained until its workspace is deleted.
 
@@ -63,7 +71,7 @@ curl http://localhost:3100/api/manage/customers \
   -H "Authorization: Bearer $VOWS_API_KEY"
 ```
 
-Creation uses `POST`; partial edits use `PATCH`. Supply `Idempotency-Key` for every write, and `X-Expected-Updated-At` for updates. Request status updates use `PATCH /api/manage/requests/:id/status`. Assignee updates use `PATCH /api/manage/requests/:id` with `{"assigneeId":"user_..."}`. Write responses wrap the updated record in `data` and include a note about possible notification effects.
+Creation uses `POST`; partial edits use `PATCH`. Supply `Idempotency-Key` for every write, and `X-Expected-Updated-At` for updates. Request status updates use `PATCH /api/manage/requests/:id/status`. Assignee updates use `PATCH /api/manage/requests/:id` with `{"assigneeId":"user_..."}`. Comments use `GET` and `POST /api/manage/requests/:id/comments`, and `PATCH /api/manage/requests/:id/comments/:commentId` with `{"body":"..."}`. Write responses wrap the updated record in `data` and include a note about possible notification effects.
 
 An optional `X-Organization-Id` must match the key’s workspace. Keys never follow the browser’s active organization.
 

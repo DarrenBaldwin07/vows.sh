@@ -71,8 +71,9 @@ Customers can comment on any request in their portal, and the team can reply fro
 the request's details. Everyone with access to the portal sees the whole thread;
 team comments are labeled **Team**. A comment shows its author's profile name, or
 the email address that grants portal access when a customer has no name set.
-Request lists show how many comments each request has. Comments can't be edited
-or deleted, and don't send notifications.
+Request lists show how many comments each request has. Teammates can edit their
+own comments, which are then marked **Edited**. Comments can't be deleted and
+don't send notifications.
 
 ## Slack setup
 

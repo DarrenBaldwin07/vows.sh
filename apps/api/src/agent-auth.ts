@@ -83,6 +83,8 @@ export async function resolveAgent(
 	}
 	const bindings: Env['Bindings'] = {
 		identity: principal.identity,
+		displayName: async () =>
+			(await client.users.getUser(principal.identity.userId)).fullName,
 		members: async () => {
 			const members: { id: string; name: string; email: string }[] = [];
 			let offset = 0;

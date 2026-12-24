@@ -160,6 +160,8 @@ export const requestComment = pgTable(
 		source: text('source', { enum: ['team', 'customer'] }).notNull(),
 		body: text('body').notNull(),
 		createdAt: createdAt(),
+		// Equal to createdAt until the comment is edited.
+		updatedAt: createdAt('updatedAt'),
 	},
 	(t) => [index().on(t.requestId, t.createdAt)]
 );

@@ -2605,9 +2605,25 @@ h3 {
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
+.comment-edit {
+	padding: 0;
+	border: 0;
+	background: none;
+	font-size: 10px;
+	color: #525252;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.comment-editor {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 4px;
+}
 .comment-actions {
 	display: flex;
 	justify-content: flex-end;
+	gap: 8px;
 }
 .comment-count {
 	display: inline-flex;

@@ -44,6 +44,7 @@ an in-flight mutation to a different organization.
 - `/api/manage/requests/:id`: request detail and edits.
 - `/api/manage/requests/:id/status`: status transitions.
 - `/api/manage/requests/:id/comments`: comment thread shared with the customer.
+- `/api/manage/requests/:id/comments/:commentId`: edit your own team comment.
 - `/api/manage/requests/:id/notify`: explicit notification resend.
 - `/api/manage/integrations`: sanitized connection status.
 - `/api/manage/slack/connect` and `/callback`: Slack OAuth (admin).

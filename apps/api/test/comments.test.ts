@@ -46,7 +46,12 @@ test(
 				}),
 				{ identity: who, displayName: async () => name }
 			);
-			return { status: response.status, body: await response.json() };
+			const text = await response.text();
+			return {
+				status: response.status,
+				// Hono answers unknown routes with plain text.
+				body: text.startsWith('404') ? null : JSON.parse(text),
+			};
 		}
 		async function createCustomer(name: string) {
 			const customer = (await call('/manage/customers', 'POST', { name })).body;
@@ -118,11 +123,62 @@ test(
 					['customer', 'Vera Lee', 'Thanks!'],
 				]
 			);
+			assert.deepEqual(
+				thread.map((comment: { canEdit: boolean }) => comment.canEdit),
+				[false, true, false]
+			);
+			const shared = thread.map((comment: object) => {
+				const visible: Record<string, unknown> = { ...comment };
+				delete visible.canEdit;
+				return visible;
+			});
 			for (const path of [readable, legacy]) {
 				const seen = await call(path, 'GET', undefined, viewer);
-				assert.deepEqual(seen.body, thread);
+				assert.deepEqual(seen.body, shared);
 				assert.ok(!JSON.stringify(seen.body).includes(key));
 			}
+
+			// Only the teammate who wrote a comment can change it.
+			const [fromCustomer, fromTeam] = thread;
+			const colleague = { ...admin, userId: `colleague-${key}` };
+			for (const [id, who, status] of [
+				[fromCustomer.id, admin, 403],
+				[fromTeam.id, colleague, 403],
+				[fromTeam.id, outsider, 404],
+			] as const)
+				assert.equal(
+					(await call(`${manage}/${id}`, 'PATCH', { body: 'Hijacked' }, who))
+						.status,
+					status
+				);
+			assert.equal(
+				(
+					await call(
+						`${readable}/${fromCustomer.id}`,
+						'PATCH',
+						{ body: 'Hijacked' },
+						viewer
+					)
+				).status,
+				404
+			);
+			const edited = await call(`${manage}/${fromTeam.id}`, 'PATCH', {
+				body: 'Shipping Monday.',
+			});
+			assert.equal(edited.status, 200);
+			assert.ok(edited.body.updatedAt > fromTeam.updatedAt);
+			assert.deepEqual(
+				(await call(readable, 'GET', undefined, viewer)).body,
+				shared.map((comment: { id: string }) =>
+					comment.id === fromTeam.id
+						? {
+								...comment,
+								body: 'Shipping Monday.',
+								updatedAt: edited.body.updatedAt,
+							}
+						: comment
+				)
+			);
 
 			// Counts must belong to each request, not the whole customer.
 			for (const requests of [
@@ -194,6 +250,11 @@ test(
 				404
 			);
 			assert.equal((await call(manage, 'POST', { body: 'Hi' })).status, 400);
+			assert.equal(
+				(await call(`${manage}/${fromTeam.id}`, 'PATCH', { body: 'Hi' }))
+					.status,
+				400
+			);
 		} finally {
 			for (const id of [admin.organizationId!, outsider.organizationId!])
 				await getDb()

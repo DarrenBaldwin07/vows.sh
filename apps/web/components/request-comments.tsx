@@ -12,6 +12,8 @@ type Comment = {
 	source: 'team' | 'customer';
 	body: string;
 	createdAt: string;
+	updatedAt: string;
+	canEdit?: boolean;
 };
 
 export function RequestComments({
@@ -61,41 +63,29 @@ export function RequestComments({
 			{query.data && query.data.length > 0 && (
 				<ol className='comment-list'>
 					{query.data.map((comment) => (
-						<li className='comment' key={comment.id}>
-							<InitialBadge id={comment.authorName} name={comment.authorName} />
-							<div className='comment-content'>
-								<div className='comment-meta'>
-									<strong>{comment.authorName}</strong>
-									{comment.source === 'team' && (
-										<span className='comment-team'>Team</span>
-									)}
-									<time dateTime={comment.createdAt}>
-										{dateTimeLabel(comment.createdAt)}
-									</time>
-								</div>
-								<p>{comment.body}</p>
-							</div>
-						</li>
+						<CommentItem
+							key={comment.id}
+							comment={comment}
+							onSave={async (text) => {
+								await api(`${path}/${comment.id}`, {
+									method: 'PATCH',
+									body: { body: text },
+									organizationId,
+								});
+								await cache.invalidateQueries({ queryKey });
+							}}
+						/>
 					))}
 				</ol>
 			)}
-			<div className='field'>
-				<textarea
-					// Saving the surrounding request form must not discard an unsent comment.
-					ref={(element) => {
-						element?.setCustomValidity(
-							body.trim() ? 'Send or clear your comment first.' : ''
-						);
-					}}
-					rows={2}
-					maxLength={5000}
-					aria-label='Add a comment'
-					placeholder='Add a comment…'
-					value={body}
-					onChange={(event) => setBody(event.target.value)}
-					disabled={mutation.isPending}
-				/>
-			</div>
+			<CommentInput
+				label='Add a comment'
+				placeholder='Add a comment…'
+				value={body}
+				onChange={setBody}
+				unsaved={body.trim() ? 'Send or clear your comment first.' : ''}
+				disabled={mutation.isPending}
+			/>
 			{mutation.error && <Message error>{mutation.error.message}</Message>}
 			<div className='comment-actions'>
 				<button
@@ -107,6 +97,117 @@ export function RequestComments({
 				</button>
 			</div>
 		</section>
+	);
+}
+
+function CommentItem({
+	comment,
+	onSave,
+}: {
+	comment: Comment;
+	onSave: (body: string) => Promise<void>;
+}) {
+	const [draft, setDraft] = useState<string | null>(null);
+	const save = useMutation({
+		mutationFn: onSave,
+		onSuccess: () => setDraft(null),
+	});
+	const changed = draft !== null && draft.trim() !== comment.body;
+	return (
+		<li className='comment'>
+			<InitialBadge id={comment.authorName} name={comment.authorName} />
+			<div className='comment-content'>
+				<div className='comment-meta'>
+					<strong>{comment.authorName}</strong>
+					{comment.source === 'team' && (
+						<span className='comment-team'>Team</span>
+					)}
+					<time dateTime={comment.createdAt}>
+						{dateTimeLabel(comment.createdAt)}
+					</time>
+					{comment.updatedAt !== comment.createdAt && (
+						<span title={`Edited ${dateTimeLabel(comment.updatedAt)}`}>
+							Edited
+						</span>
+					)}
+					{comment.canEdit && draft === null && (
+						<button
+							type='button'
+							className='comment-edit'
+							onClick={() => {
+								save.reset();
+								setDraft(comment.body);
+							}}>
+							Edit
+						</button>
+					)}
+				</div>
+				{draft === null ? (
+					<p>{comment.body}</p>
+				) : (
+					<div className='comment-editor'>
+						<CommentInput
+							label='Edit comment'
+							value={draft}
+							onChange={setDraft}
+							unsaved={changed ? 'Save or cancel your comment edit first.' : ''}
+							disabled={save.isPending}
+						/>
+						{save.error && <Message error>{save.error.message}</Message>}
+						<div className='comment-actions'>
+							<button
+								type='button'
+								className='button'
+								disabled={save.isPending}
+								onClick={() => setDraft(null)}>
+								Cancel
+							</button>
+							<button
+								type='button'
+								className='button'
+								disabled={!changed || !draft.trim() || save.isPending}
+								onClick={() => save.mutate(draft.trim())}>
+								{save.isPending ? 'Saving…' : 'Save comment'}
+							</button>
+						</div>
+					</div>
+				)}
+			</div>
+		</li>
+	);
+}
+
+function CommentInput({
+	label,
+	placeholder,
+	value,
+	onChange,
+	unsaved,
+	disabled,
+}: {
+	label: string;
+	placeholder?: string;
+	value: string;
+	onChange: (value: string) => void;
+	unsaved: string;
+	disabled: boolean;
+}) {
+	return (
+		<div className='field'>
+			<textarea
+				// Saving the surrounding request form must not discard unsaved text.
+				ref={(element) => {
+					element?.setCustomValidity(unsaved);
+				}}
+				rows={2}
+				maxLength={5000}
+				aria-label={label}
+				placeholder={placeholder}
+				value={value}
+				onChange={(event) => onChange(event.target.value)}
+				disabled={disabled}
+			/>
+		</div>
 	);
 }
 

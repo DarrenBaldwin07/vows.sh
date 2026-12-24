@@ -14,9 +14,14 @@ import {
 	requestLinearIssue,
 	notificationDelivery,
 } from '@repo/db';
-import { getCustomer, identity, type Env } from '../context.js';
+import {
+	getCustomer,
+	identity,
+	type ApiContext,
+	type Env,
+} from '../context.js';
 import { statusInput } from '../validation.js';
-import { addComment, listComments } from '../services/comments.js';
+import { addComment, editComment, listComments } from '../services/comments.js';
 import { findRequest, saveRequest } from '../services/requests.js';
 
 export const requestsRoutes = new Hono<Env>();
@@ -156,13 +161,21 @@ requestsRoutes.get('/manage/requests/:id/events', async (c) => {
 
 requestsRoutes.get('/manage/requests/:id/comments', async (c) => {
 	const row = await findRequest(c, c.req.param('id'));
-	return c.json(await listComments(c.get('db'), row.id));
+	return c.json(await listComments(c.get('db'), row.id, identity(c).userId));
 });
-requestsRoutes.post('/manage/requests/:id/comments', async (c) => {
-	const row = await findRequest(c, c.req.param('id'));
+async function findCommentableRequest(c: ApiContext) {
+	const row = await findRequest(c, c.req.param('id')!);
 	if ((await getCustomer(c, row.customerId)).archivedAt)
 		throw new HTTPException(400, {
 			message: 'Restore this customer before commenting on requests.',
 		});
+	return row;
+}
+requestsRoutes.post('/manage/requests/:id/comments', async (c) => {
+	const row = await findCommentableRequest(c);
 	return c.json(await addComment(c, row, 'team', 'Team member'), 201);
+});
+requestsRoutes.patch('/manage/requests/:id/comments/:commentId', async (c) => {
+	const row = await findCommentableRequest(c);
+	return c.json(await editComment(c, row.id, c.req.param('commentId')));
 });
