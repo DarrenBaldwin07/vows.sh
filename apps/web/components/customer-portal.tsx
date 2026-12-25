@@ -1,4 +1,5 @@
 'use client';
+import { CommentCount, RequestComments } from './request-comments';
 import { RequestTimeline } from './request-timeline';
 import Image from 'next/image';
 import { useState } from 'react';
@@ -26,6 +27,7 @@ type Portal = {
 		status: Status;
 		updatedAt: string;
 		completionNote: string;
+		commentCount: number;
 		assignee: { name: string; imageUrl: string | null } | null;
 	}[];
 };
@@ -201,6 +203,7 @@ export function CustomerPortal({
 																aria-hidden='true'
 															/>
 														</span>
+														<CommentCount count={row.commentCount} />
 														<PortalAssignee assignee={row.assignee} />
 													</summary>
 													<div className='portal-request-body'>
@@ -218,10 +221,16 @@ export function CustomerPortal({
 															Last updated {dateLabel(row.updatedAt)}
 														</small>
 														{expanded.has(row.id) && (
-															<RequestTimeline
-																path={`/portal/${locator}/requests/${row.id}/events`}
-																userId={userId}
-															/>
+															<>
+																<RequestComments
+																	path={`/portal/${locator}/requests/${row.id}/comments`}
+																	userId={userId}
+																/>
+																<RequestTimeline
+																	path={`/portal/${locator}/requests/${row.id}/events`}
+																	userId={userId}
+																/>
+															</>
 														)}
 													</div>
 												</details>

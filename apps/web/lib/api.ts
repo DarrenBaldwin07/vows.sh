@@ -102,6 +102,7 @@ export type VowRequest = {
 	updatedAt: string;
 	completedAt: string | null;
 	slackUrl?: string | null;
+	commentCount?: number;
 };
 export type RequestDetail = VowRequest & {
 	linear: {
@@ -124,6 +125,15 @@ export type RequestDetail = VowRequest & {
 		createdAt: string;
 	}[];
 };
+export function dateTimeLabel(value: string) {
+	return new Date(value).toLocaleString(undefined, {
+		month: 'short',
+		day: 'numeric',
+		year: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit',
+	});
+}
 export function dateLabel(value: string) {
 	return new Intl.DateTimeFormat('en', {
 		month: 'short',

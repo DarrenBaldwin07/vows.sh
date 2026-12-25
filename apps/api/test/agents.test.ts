@@ -27,6 +27,7 @@ import {
 	agentOperation,
 	customer,
 	request,
+	requestComment,
 	eq,
 } from '@repo/db';
 
@@ -124,6 +125,7 @@ test(
 		};
 		const bindings = {
 			identity: user,
+			displayName: async () => 'Agent Owner',
 			members: async () => [
 				{ id: suffix, name: 'Member', email: 'member@example.test' },
 			],
@@ -194,7 +196,7 @@ test(
 				try {
 					await client.connect(transport);
 					const tools = await client.listTools();
-					assert.equal(tools.tools.length, 13);
+					assert.equal(tools.tools.length, 16);
 					assert.ok(tools.tools.some((tool) => tool.name === 'assign_request'));
 					const result = await client.callTool({
 						name: 'list_customers',
@@ -310,6 +312,109 @@ test(
 						'Preserve via MCP'
 					);
 
+					const requestId = requestData.result.data.id;
+					type Comment = {
+						id: string;
+						body: string;
+						updatedAt: string;
+						authorName: string;
+						source: string;
+						canEdit: boolean;
+					};
+					const callComment = async (
+						name: string,
+						args: Record<string, unknown>
+					) => {
+						const result = await client.callTool({
+							name,
+							arguments: { requestId, ...args },
+						});
+						return {
+							isError: Boolean(result.isError),
+							text: JSON.stringify(result.content),
+							data: (
+								result.structuredContent as
+									| { result: { data: Comment } }
+									| undefined
+							)?.result.data,
+						};
+					};
+					const listComments = async () =>
+						(
+							(
+								await client.callTool({
+									name: 'list_comments',
+									arguments: { requestId },
+								})
+							).structuredContent as { result: Comment[] }
+						).result;
+					const [customerComment] = await db
+						.insert(requestComment)
+						.values({
+							requestId,
+							// Even the same person's customer-side comment stays theirs to keep.
+							authorId: suffix,
+							authorName: 'Customer',
+							source: 'customer',
+							body: 'Any update?',
+						})
+						.returning();
+					const addArgs = {
+						body: 'Shipping Friday.',
+						idempotencyKey: `mcp-comment-${mode}`,
+					};
+					const added = await callComment('add_comment', addArgs);
+					assert.ok(!added.isError, added.text);
+					assert.equal(
+						(await callComment('add_comment', addArgs)).data!.id,
+						added.data!.id
+					);
+					assert.deepEqual(
+						(await listComments()).map((entry) => [
+							entry.source,
+							entry.authorName,
+							entry.body,
+							entry.canEdit,
+						]),
+						[
+							['customer', 'Customer', 'Any update?', false],
+							['team', 'Agent Owner', 'Shipping Friday.', true],
+						]
+					);
+					const editArgs = {
+						commentId: added.data!.id,
+						body: 'Shipping Monday.',
+						expectedUpdatedAt: added.data!.updatedAt,
+						idempotencyKey: `mcp-comment-edit-${mode}`,
+					};
+					const edited = await callComment('edit_comment', editArgs);
+					assert.ok(!edited.isError, edited.text);
+					assert.notEqual(edited.data!.updatedAt, added.data!.updatedAt);
+					for (const [reason, args, status] of [
+						['stale version', { ...editArgs, body: 'Stale' }, 409],
+						[
+							'customer comment',
+							{
+								...editArgs,
+								commentId: customerComment!.id,
+								expectedUpdatedAt: customerComment!.updatedAt.toISOString(),
+							},
+							403,
+						],
+						['unknown comment', { ...editArgs, commentId: randomUUID() }, 404],
+					] as const) {
+						const rejected = await callComment('edit_comment', {
+							...args,
+							idempotencyKey: `mcp-comment-${reason}-${mode}`,
+						});
+						assert.ok(rejected.isError, reason);
+						assert.ok(rejected.text.includes(String(status)), rejected.text);
+					}
+					assert.deepEqual(
+						(await listComments()).map((entry) => entry.body),
+						['Any update?', 'Shipping Monday.']
+					);
+
 					const bad = await client.callTool({
 						name: 'create_customer',
 						arguments: { name: 'No retry key' },
@@ -379,6 +484,32 @@ test(
 			);
 			await assert.rejects(
 				executeAgentCall({ ...actor, permission: 'read' }, create, bindings, db)
+			);
+			const [foreignRequest] = await db
+				.insert(request)
+				.values({
+					organizationId: other!.id,
+					customerId: foreign.id,
+					title: 'Other request',
+					createdBy: 'other',
+				})
+				.returning();
+			const foreignComments = `/manage/requests/${foreignRequest!.id}/comments`;
+			await assert.rejects(
+				executeAgentCall(actor, { path: foreignComments }, bindings, db)
+			);
+			await assert.rejects(
+				executeAgentCall(
+					actor,
+					{
+						path: foreignComments,
+						method: 'POST',
+						body: { body: 'Hi' },
+						idempotencyKey: 'foreign-comment',
+					},
+					bindings,
+					db
+				)
 			);
 			const created = (await executeAgentCall(
 				actor,
@@ -468,7 +599,7 @@ test(
 				.select()
 				.from(agentOperation)
 				.where(eq(agentOperation.principalId, actor.id));
-			assert.equal(ops.length, 14);
+			assert.equal(ops.length, 18);
 			assert.equal(
 				(
 					await manage(

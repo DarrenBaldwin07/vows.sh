@@ -67,6 +67,14 @@ team's customer request list. Customers cannot set internal notes, assignments,
 or status; submissions use the same verified-email and active-link checks as
 viewing the portal.
 
+Customers can comment on any request in their portal, and the team can reply from
+the request's details. Everyone with access to the portal sees the whole thread;
+team comments are labeled **Team**. A comment shows its author's profile name, or
+the email address that grants portal access when a customer has no name set.
+Request lists show how many comments each request has. Teammates can edit their
+own comments, which are then marked **Edited**. Comments can't be deleted and
+don't send notifications.
+
 ## Slack setup
 
 1. Create a Slack app with the bot scope `chat:write`.

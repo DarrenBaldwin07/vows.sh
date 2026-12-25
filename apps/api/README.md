@@ -43,10 +43,13 @@ an in-flight mutation to a different organization.
 - `/api/manage/customers/:id/access`: customer email access (admin).
 - `/api/manage/requests/:id`: request detail and edits.
 - `/api/manage/requests/:id/status`: status transitions.
+- `/api/manage/requests/:id/comments`: comment thread shared with the customer.
+- `/api/manage/requests/:id/comments/:commentId`: edit your own team comment.
 - `/api/manage/requests/:id/notify`: explicit notification resend.
 - `/api/manage/integrations`: sanitized connection status.
 - `/api/manage/slack/connect` and `/callback`: Slack OAuth (admin).
 - `/api/portal/:token`: authenticated, read-only customer projection.
+- `/api/portal/:token/requests/:id/comments`: read and add comments as a customer.
 
 See [MCP and bearer authentication](MCP.md) for agent tools, OAuth setup, and retry semantics.
 

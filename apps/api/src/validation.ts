@@ -51,6 +51,9 @@ export const portalRequestInput = requestInput
 		description: true,
 	})
 	.strict();
+export const commentInput = z
+	.object({ body: z.string().trim().min(1).max(5000) })
+	.strict();
 export const requestPatchInput = z
 	.object({
 		title: requestInput.shape.title.optional(),

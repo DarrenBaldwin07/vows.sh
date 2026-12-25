@@ -5,6 +5,7 @@ import {
 	agentOperation,
 	customer,
 	request,
+	requestComment,
 	agentKey,
 	and,
 	eq,
@@ -42,9 +43,9 @@ function canonical(value: unknown): string {
 	return JSON.stringify(value) ?? 'null';
 }
 const allowedRead =
-	/^\/manage\/(customers(?:\/[^/]+)?|requests(?:\/[^/]+)?|members|search)$/;
+	/^\/manage\/(customers(?:\/[^/]+)?|requests(?:\/[^/]+(?:\/comments)?)?|members|search)$/;
 const allowedWrite =
-	/^(POST \/manage\/customers|PATCH \/manage\/customers\/[^/]+|POST \/manage\/customers\/[^/]+\/requests|PATCH \/manage\/requests\/[^/]+(?:\/status)?)$/;
+	/^(POST \/manage\/customers|PATCH \/manage\/customers\/[^/]+|POST \/manage\/customers\/[^/]+\/requests|PATCH \/manage\/requests\/[^/]+(?:\/status)?|POST \/manage\/requests\/[^/]+\/comments|PATCH \/manage\/requests\/[^/]+\/comments\/[^/]+)$/;
 export type AgentCall = {
 	path: string;
 	method?: string;
@@ -246,29 +247,45 @@ async function executeAgentCallUnchecked(
 			verb = method,
 			body = call.body;
 		if (method === 'PATCH') {
-			const id = call.path.split('/')[3]!;
+			// /manage/requests/:id/comments/:commentId, or a record at /manage/:type/:id
+			const segments = call.path.split('/');
+			const id = segments[3]!;
+			const commentId = segments[5];
 			const isRequest = call.path.startsWith('/manage/requests/');
-			const [existing] = isRequest
+			const [existing] = commentId
 				? await tx
-						.select()
-						.from(request)
+						.select({ updatedAt: requestComment.updatedAt })
+						.from(requestComment)
+						.innerJoin(request, eq(request.id, requestComment.requestId))
 						.where(
 							and(
+								eq(requestComment.id, commentId),
 								eq(request.id, id),
 								eq(request.organizationId, principal.organizationId)
 							)
 						)
-						.for('update')
-				: await tx
-						.select()
-						.from(customer)
-						.where(
-							and(
-								eq(customer.id, id),
-								eq(customer.organizationId, principal.organizationId)
+						.for('update', { of: requestComment })
+				: isRequest
+					? await tx
+							.select()
+							.from(request)
+							.where(
+								and(
+									eq(request.id, id),
+									eq(request.organizationId, principal.organizationId)
+								)
 							)
-						)
-						.for('update');
+							.for('update')
+					: await tx
+							.select()
+							.from(customer)
+							.where(
+								and(
+									eq(customer.id, id),
+									eq(customer.organizationId, principal.organizationId)
+								)
+							)
+							.for('update');
 			if (!existing)
 				throw new HTTPException(404, { message: 'Record not found.' });
 			if (
@@ -278,7 +295,7 @@ async function executeAgentCallUnchecked(
 				throw new HTTPException(409, {
 					message: 'This record changed. Read it again before updating.',
 				});
-			if (isRequest && !path.endsWith('/status')) {
+			if (isRequest && !commentId && !path.endsWith('/status')) {
 				const patch = requestPatchInput.parse(body);
 				if (!Object.keys(patch).length)
 					throw new HTTPException(400, {
@@ -308,8 +325,9 @@ async function executeAgentCallUnchecked(
 		const result = compact(rawResult);
 		const output = {
 			data: result,
-			effects:
-				method !== 'GET' && path.includes('requests')
+			effects: path.includes('/comments')
+				? 'The customer can see this comment in their portal.'
+				: method !== 'GET' && path.includes('requests')
 					? 'Request status changes may enqueue Slack notifications according to workspace settings.'
 					: undefined,
 		};

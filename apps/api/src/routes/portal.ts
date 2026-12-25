@@ -1,3 +1,4 @@
+import { addComment, listComments } from '../services/comments.js';
 import { eventHistory } from '../services/event-history.js';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
@@ -13,6 +14,7 @@ import {
 	customerShareLink,
 	portalPath,
 	request,
+	requestComment,
 	requestEvent,
 } from '@repo/db';
 import { identity, type Env, type ApiContext } from '../context.js';
@@ -117,7 +119,13 @@ async function authorizePortal(c: ApiContext) {
 				message: 'This email invitation is no longer available.',
 			});
 	}
-	return { customerId: link.customerId, owner };
+	return {
+		customerId: link.customerId,
+		owner,
+		access,
+		// Teammates can open the portal too; their comments must not look like the customer's.
+		isTeam: internalAccess || user.organizationId === owner.clerkOrganizationId,
+	};
 }
 async function renderPortal(c: ApiContext) {
 	const { customerId, owner } = await authorizePortal(c);
@@ -132,6 +140,9 @@ async function renderPortal(c: ApiContext) {
 			completedAt: request.completedAt,
 			completionNote: request.completionNote,
 			assigneeId: request.assigneeId,
+			commentCount: c
+				.get('db')
+				.$count(requestComment, eq(requestComment.requestId, request.id)),
 		})
 		.from(request)
 		.where(eq(request.customerId, customerId))
@@ -196,11 +207,10 @@ portalRoutes.post('/portal/:token/requests', createPortalRequest);
 portalRoutes.get('/portal/:workspace/:customer', renderPortal);
 portalRoutes.get('/portal/:token', renderPortal);
 
-async function portalEvents(c: ApiContext) {
-	const { customerId } = await authorizePortal(c);
+async function findPortalRequest(c: ApiContext, customerId: string) {
 	const [row] = await c
 		.get('db')
-		.select({ id: request.id })
+		.select({ id: request.id, customerId: request.customerId })
 		.from(request)
 		.where(
 			and(
@@ -209,6 +219,11 @@ async function portalEvents(c: ApiContext) {
 			)
 		);
 	if (!row) throw new HTTPException(404, { message: 'Request not found.' });
+	return row;
+}
+async function portalEvents(c: ApiContext) {
+	const { customerId } = await authorizePortal(c);
+	const row = await findPortalRequest(c, customerId);
 	return c.json(
 		await eventHistory(c.get('db'), row.id, true, c.req.query('cursor'))
 	);
@@ -218,3 +233,28 @@ portalRoutes.get(
 	portalEvents
 );
 portalRoutes.get('/portal/:token/requests/:id/events', portalEvents);
+
+async function portalComments(c: ApiContext) {
+	const { customerId } = await authorizePortal(c);
+	const row = await findPortalRequest(c, customerId);
+	return c.json(await listComments(c.get('db'), row.id));
+}
+async function createPortalComment(c: ApiContext) {
+	const { customerId, access, isTeam } = await authorizePortal(c);
+	const row = await findPortalRequest(c, customerId);
+	if (isTeam)
+		return c.json(await addComment(c, row, 'team', 'Team member'), 201);
+	// Without a profile name, use only the address that grants access to this portal.
+	const user = identity(c);
+	const email = user.verifiedEmails.find((value) =>
+		matchesEmailAccess(access!, { ...user, verifiedEmails: [value] })
+	);
+	return c.json(await addComment(c, row, 'customer', email!), 201);
+}
+for (const path of [
+	'/portal/:workspace/:customer/requests/:id/comments',
+	'/portal/:token/requests/:id/comments',
+]) {
+	portalRoutes.get(path, portalComments);
+	portalRoutes.post(path, createPortalComment);
+}

@@ -9,6 +9,7 @@ import {
 } from '@repo/ui/components/select';
 
 import { LinearIssueLink } from './linear-issue-link';
+import { RequestComments } from './request-comments';
 import { RequestTimeline } from './request-timeline';
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '@clerk/nextjs';
@@ -186,6 +187,13 @@ export function RequestEditor({
 							maxLength={20000}
 						/>
 					</Field>
+					{requestId && (
+						<RequestComments
+							path={`/manage/requests/${requestId}/comments`}
+							organizationId={orgId}
+							hint='Visible to the customer'
+						/>
+					)}
 					<div className='form-section'>
 						<h3>Slack notification</h3>
 						<Field

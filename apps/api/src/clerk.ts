@@ -39,6 +39,8 @@ export async function sessionBindings(
 					.filter((e) => e.verification?.status === 'verified')
 					.map((e) => e.emailAddress.toLowerCase()) ?? [],
 		},
+		displayName: async () =>
+			(user ?? (await client.users.getUser(session.userId))).fullName,
 		workspaceBranding: async (organizationId) => {
 			const workspace = await client.organizations.getOrganization({
 				organizationId,
